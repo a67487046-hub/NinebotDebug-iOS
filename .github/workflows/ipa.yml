@@ -1,0 +1,38 @@
+name: build ipa
+on: workflow_dispatch
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-13, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          set -euo pipefail
+          XCODE_PATH=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "using $XCODE_PATH"
+          sudo xcode-select -s "$XCODE_PATH"
+          xcodebuild -version
+          brew install xcodegen
+      - name: Generate
+        run: xcodegen generate --spec ios/project.yml
+      - name: Build
+        run: |
+          set -euo pipefail
+          xcodebuild -project ios/NinebotDebug.xcodeproj -scheme NinebotDebug \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/NinebotDebug.app out/Payload/
+          cd out && zip -qry NinebotDebug-unsigned.ipa Payload
+          shasum -a 256 NinebotDebug-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa-${{ matrix.os }}
+          path: out/NinebotDebug-unsigned.ipa
